@@ -1,0 +1,357 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global primitive helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validation blueprint: BusinessProfile
+    function isValidBusinessProfile(data) {
+      return data.keys().hasAll(['ownerId', 'businessName', 'currency', 'defaultMinStock', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessName', 'currency', 'defaultMinStock', 'logoDataUrl', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80 &&
+        data.currency is string && data.currency in ['DOP', 'USD', 'COP', 'MXN', 'EUR', 'PEN', 'ARS', 'CLP', 'BRL'] &&
+        data.defaultMinStock is number && data.defaultMinStock >= 0 && data.defaultMinStock <= 1000000 &&
+        (!('logoDataUrl' in data) || (data.logoDataUrl is string && (data.logoDataUrl == '' || (data.logoDataUrl.size() <= 120000 && data.logoDataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: InventoryItem (ingredientes, insumos y empaques sin precios obligatorios)
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['ownerId', 'sku', 'name', 'category', 'unit', 'quantity', 'minStock', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'sku', 'name', 'category', 'unit', 'quantity', 'minStock', 'location', 'notes', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24 &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 100000000 &&
+        data.minStock is number && data.minStock >= 0 && data.minStock <= 100000000 &&
+        isOptionalString(data, 'location', 80) &&
+        isOptionalString(data, 'notes', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: StockMovement (Kardex inmutable)
+    function isValidStockMovement(data) {
+      return data.keys().hasAll(['ownerId', 'itemId', 'itemSku', 'itemName', 'type', 'quantityDelta', 'previousQuantity', 'newQuantity', 'reason', 'movementDate', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'itemId', 'itemSku', 'itemName', 'type', 'quantityDelta', 'previousQuantity', 'newQuantity', 'reason', 'assignedTo', 'notes', 'movementDate', 'createdAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.itemId is string && isValidId(data.itemId) &&
+        data.itemSku is string && data.itemSku.size() >= 1 && data.itemSku.size() <= 40 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+        data.type is string && data.type in ['entrada', 'salida', 'ajuste'] &&
+        data.quantityDelta is number && data.quantityDelta >= -100000000 && data.quantityDelta <= 100000000 &&
+        data.previousQuantity is number && data.previousQuantity >= 0 && data.previousQuantity <= 100000000 &&
+        data.newQuantity is number && data.newQuantity >= 0 && data.newQuantity <= 100000000 &&
+        math.abs((data.previousQuantity + data.quantityDelta) - data.newQuantity) < 0.01 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 120 &&
+        isOptionalString(data, 'assignedTo', 100) &&
+        isOptionalString(data, 'notes', 400) &&
+        data.movementDate is string && data.movementDate.size() == 10 && data.movementDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: Recipe (recetas calibradas por libra, array acotado a 30 + priceTiers acotado a 12)
+    function isValidRecipe(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'flavor', 'category', 'basePounds', 'ingredients', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'flavor', 'category', 'basePounds', 'yieldNote', 'instructions', 'ingredients', 'priceTiers', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.flavor is string && data.flavor.size() >= 1 && data.flavor.size() <= 60 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.basePounds is number && data.basePounds > 0 && data.basePounds <= 100 &&
+        isOptionalString(data, 'yieldNote', 120) &&
+        isOptionalString(data, 'instructions', 800) &&
+        data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 30 &&
+        data.ingredients[0] is map &&
+        (!('priceTiers' in data) || (data.priceTiers is list && data.priceTiers.size() <= 12 && (data.priceTiers.size() == 0 || data.priceTiers[0] is map))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ProductionBatch (tandas producidas por libras + facturación)
+    function isValidProductionBatch(data) {
+      return data.keys().hasAll(['ownerId', 'recipeId', 'recipeName', 'flavor', 'pounds', 'ingredientCount', 'costPerLb', 'totalCost', 'productionDate', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'recipeId', 'recipeName', 'flavor', 'pounds', 'ingredientCount', 'costPerLb', 'totalCost', 'profit', 'salePrice', 'paymentStatus', 'invoiceNumber', 'customerOrOrder', 'notes', 'productionDate', 'createdAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.recipeId is string && isValidId(data.recipeId) &&
+        data.recipeName is string && data.recipeName.size() >= 1 && data.recipeName.size() <= 120 &&
+        data.flavor is string && data.flavor.size() >= 1 && data.flavor.size() <= 60 &&
+        data.pounds is number && data.pounds > 0 && data.pounds <= 500 &&
+        data.ingredientCount is number && data.ingredientCount >= 1 && data.ingredientCount <= 40 &&
+        data.costPerLb is number && data.costPerLb >= 0 && data.costPerLb <= 100000000 &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 1000000000 &&
+        (!('profit' in data) || (data.profit is number && data.profit >= 0 && data.profit <= 1000000000)) &&
+        (!('salePrice' in data) || (data.salePrice is number && data.salePrice >= 0 && data.salePrice <= 1000000000)) &&
+        (!('paymentStatus' in data) || (data.paymentStatus is string && data.paymentStatus in ['pagado', 'pendiente', 'no_facturado'])) &&
+        isOptionalString(data, 'invoiceNumber', 40) &&
+        isOptionalString(data, 'customerOrOrder', 100) &&
+        isOptionalString(data, 'notes', 400) &&
+        data.productionDate is string && data.productionDate.size() == 10 && data.productionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: Transaction (Contabilidad básica)
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'date', 'category', 'description', 'amount', 'paymentMethod', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'type', 'date', 'category', 'description', 'amount', 'paymentMethod', 'status', 'reference', 'notes', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.type is string && data.type in ['ingreso', 'gasto'] &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+        data.paymentMethod is string && data.paymentMethod in ['efectivo', 'transferencia', 'tarjeta', 'credito', 'otro'] &&
+        data.status is string && data.status in ['pagado', 'pendiente'] &&
+        isOptionalString(data, 'reference', 60) &&
+        isOptionalString(data, 'notes', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Quote (Cotizaciones basadas en costos de producción y ganancia)
+    function isValidQuote(data) {
+      return data.keys().hasAll(['ownerId', 'quoteNumber', 'customerName', 'validUntil', 'recipeName', 'flavor', 'pounds', 'productionCost', 'extrasCost', 'deliveryCost', 'profit', 'totalPrice', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'quoteNumber', 'customerName', 'eventDate', 'validUntil', 'recipeId', 'recipeName', 'flavor', 'pounds', 'productionCost', 'extrasCost', 'deliveryCost', 'profit', 'totalPrice', 'status', 'notes', 'quoteLines', 'indirectCostRate', 'indirectCost', 'marginRate', 'yieldUnits', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.quoteNumber is string && data.quoteNumber.size() >= 1 && data.quoteNumber.size() <= 40 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+        data.validUntil is string && data.validUntil.size() == 10 && data.validUntil.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('recipeId' in data) || (data.recipeId is string && isValidId(data.recipeId))) &&
+        data.recipeName is string && data.recipeName.size() >= 1 && data.recipeName.size() <= 120 &&
+        data.flavor is string && data.flavor.size() >= 1 && data.flavor.size() <= 60 &&
+        data.pounds is number && data.pounds > 0 && data.pounds <= 500 &&
+        data.productionCost is number && data.productionCost >= 0 && data.productionCost <= 1000000000 &&
+        data.extrasCost is number && data.extrasCost >= 0 && data.extrasCost <= 1000000000 &&
+        data.deliveryCost is number && data.deliveryCost >= 0 && data.deliveryCost <= 1000000000 &&
+        data.profit is number && data.profit >= 0 && data.profit <= 1000000000 &&
+        data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 1000000000 &&
+        data.status is string && data.status in ['borrador', 'enviada', 'aprobada', 'rechazada', 'convertida'] &&
+        isOptionalString(data, 'notes', 400) &&
+        (!('quoteLines' in data) || (data.quoteLines is list && data.quoteLines.size() <= 40 && (data.quoteLines.size() == 0 || data.quoteLines[0] is map))) &&
+        (!('indirectCostRate' in data) || (data.indirectCostRate is number && data.indirectCostRate >= 0 && data.indirectCostRate <= 200)) &&
+        (!('indirectCost' in data) || (data.indirectCost is number && data.indirectCost >= 0 && data.indirectCost <= 1000000000)) &&
+        (!('marginRate' in data) || (data.marginRate is number && data.marginRate >= 0 && data.marginRate <= 1000)) &&
+        (!('yieldUnits' in data) || (data.yieldUnits is number && data.yieldUnits >= 0 && data.yieldUnits <= 100000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Supermarket (supermercados / proveedores propios del usuario)
+    function isValidSupermarket(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: IngredientPrice (precios reales por ingrediente y supermercado)
+    function isValidIngredientPrice(data) {
+      return data.keys().hasAll(['ownerId', 'sku', 'itemName', 'supermarketName', 'purchaseUnitLabel', 'conversionFactor', 'unitPrice', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'sku', 'itemName', 'supermarketName', 'purchaseUnitLabel', 'conversionFactor', 'unitPrice', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+        data.supermarketName is string && data.supermarketName.size() >= 1 && data.supermarketName.size() <= 80 &&
+        data.purchaseUnitLabel is string && data.purchaseUnitLabel.size() >= 1 && data.purchaseUnitLabel.size() <= 32 &&
+        data.conversionFactor is number && data.conversionFactor > 0 && data.conversionFactor <= 1000000 &&
+        data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Business Profiles (sin PII)
+    match /businessProfiles/{userId} {
+      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid &&
+        isValidBusinessProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && userId == request.auth.uid &&
+        isValidBusinessProfile(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'currency', 'defaultMinStock', 'logoDataUrl', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    // 2. Inventory Items
+    match /inventoryItems/{itemId} {
+      allow get: if isVerified() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(itemId) &&
+        isValidInventoryItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(itemId) &&
+        isValidInventoryItem(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'unit', 'minStock', 'location', 'notes', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'unit', 'quantity', 'minStock', 'location', 'notes', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Stock Movements (Kardex inmutable)
+    match /stockMovements/{movementId} {
+      allow get: if isVerified() && isValidId(movementId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(movementId) &&
+        isValidStockMovement(incoming()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/inventoryItems/$(incoming().itemId)) &&
+        getAfter(/databases/$(database)/documents/inventoryItems/$(incoming().itemId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(movementId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Recipes (Recetas tradicionales calibradas por libra)
+    match /recipes/{recipeId} {
+      allow get: if isVerified() && isValidId(recipeId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(recipeId) &&
+        isValidRecipe(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(recipeId) &&
+        isValidRecipe(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'flavor', 'category', 'basePounds', 'yieldNote', 'instructions', 'ingredients', 'priceTiers', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(recipeId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Production Batches (Historial inmutable de tandas horneadas)
+    match /productions/{productionId} {
+      allow get: if isVerified() && isValidId(productionId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(productionId) &&
+        isValidProductionBatch(incoming()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/recipes/$(incoming().recipeId)) &&
+        getAfter(/databases/$(database)/documents/recipes/$(incoming().recipeId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(productionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Accounting Transactions
+    match /transactions/{transactionId} {
+      allow get: if isVerified() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(transactionId) &&
+        isValidTransaction(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(transactionId) &&
+        isValidTransaction(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['type', 'date', 'category', 'description', 'amount', 'paymentMethod', 'status', 'reference', 'notes', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Quotes (Cotizaciones)
+    match /quotes/{quoteId} {
+      allow get: if isVerified() && isValidId(quoteId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(quoteId) &&
+        isValidQuote(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('recipeId' in incoming()) || (
+          exists(/databases/$(database)/documents/recipes/$(incoming().recipeId)) &&
+          get(/databases/$(database)/documents/recipes/$(incoming().recipeId)).data.ownerId == request.auth.uid
+        ));
+      allow update: if isVerified() && isValidId(quoteId) &&
+        isValidQuote(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'convertida' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'quoteLines', 'productionCost', 'indirectCost', 'profit', 'flavor', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(quoteId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 8. Supermarkets / Proveedores
+    match /supermarkets/{supermarketId} {
+      allow get: if isVerified() && isValidId(supermarketId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(supermarketId) &&
+        isValidSupermarket(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(supermarketId) &&
+        isValidSupermarket(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(supermarketId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 9. Ingredient Prices by Supermarket
+    match /ingredientPrices/{priceId} {
+      allow get: if isVerified() && isValidId(priceId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(priceId) &&
+        isValidIngredientPrice(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(priceId) &&
+        isValidIngredientPrice(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'itemName', 'supermarketName', 'purchaseUnitLabel', 'conversionFactor', 'unitPrice', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(priceId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cuadra">
+  <rect width="512" height="512" rx="112" fill="#0F5132"/>
+  <rect x="116" y="116" width="280" height="280" rx="56" fill="none" stroke="#FFFFFF" stroke-width="30"/>
+  <line x1="256" y1="116" x2="256" y2="396" stroke="#FFFFFF" stroke-width="24"/>
+  <line x1="116" y1="256" x2="396" y2="256" stroke="#FFFFFF" stroke-width="24"/>
+  <circle cx="186" cy="186" r="24" fill="#A7F3D0"/>
+  <circle cx="326" cy="326" r="24" fill="#FFFFFF"/>
+</svg>

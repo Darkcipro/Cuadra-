@@ -1,0 +1,710 @@
+{
+  "entities": {
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "Configuración general de la repostería (sin datos personales sensibles).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del usuario propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Nombre comercial de la repostería",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "currency": {
+          "type": "string",
+          "description": "Código ISO de moneda para la contabilidad",
+          "enum": ["DOP", "USD", "COP", "MXN", "EUR", "PEN", "ARS", "CLP", "BRL"]
+        },
+        "defaultMinStock": {
+          "type": "number",
+          "description": "Umbral mínimo sugerido por defecto para nuevos ingredientes"
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "description": "Logo o foto de perfil del negocio en data URL base64 comprimida (JPEG/PNG/WebP)",
+          "maxLength": 120000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización (server timestamp)"
+        }
+      },
+      "required": ["ownerId", "businessName", "currency", "defaultMinStock", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Ingrediente, insumo o empaque de repostería centrado en existencias físicas (sin precios obligatorios).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "description": "Código o referencia interna del ingrediente",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre descriptivo del ingrediente o empaque",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "description": "Familia de repostería (harinas, lácteos, grasas, sabores, leudantes, rellenos, empaques)",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unidad de medida (g, ml, unidad, lb, kg, litro)",
+          "maxLength": 24,
+          "minLength": 1
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Cantidad disponible actual (>= 0)"
+        },
+        "minStock": {
+          "type": "number",
+          "description": "Nivel mínimo de alerta de reposición (>= 0)"
+        },
+        "location": {
+          "type": "string",
+          "description": "Ubicación física en despensa, nevera o bodega",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Observaciones operativas o equivalencias",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización (server timestamp)"
+        }
+      },
+      "required": ["ownerId", "sku", "name", "category", "unit", "quantity", "minStock", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Registro inmutable (Kardex) de cada entrada, salida por producción o ajuste.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "ID del ingrediente en inventoryItems",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemSku": {
+          "type": "string",
+          "description": "Instantánea del código SKU",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Instantánea del nombre del ingrediente",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "description": "Tipo de movimiento",
+          "enum": ["entrada", "salida", "ajuste"]
+        },
+        "quantityDelta": {
+          "type": "number",
+          "description": "Variación neta aplicada (+ entrada, - salida)"
+        },
+        "previousQuantity": {
+          "type": "number",
+          "description": "Stock antes del movimiento (>= 0)"
+        },
+        "newQuantity": {
+          "type": "number",
+          "description": "Stock resultante (>= 0)"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Motivo del movimiento o receta producida",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "assignedTo": {
+          "type": "string",
+          "description": "Pedido, cliente o área asignada",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas adicionales",
+          "maxLength": 400
+        },
+        "movementDate": {
+          "type": "string",
+          "description": "Fecha del movimiento (YYYY-MM-DD)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del servidor"
+        }
+      },
+      "required": [
+        "ownerId",
+        "itemId",
+        "itemSku",
+        "itemName",
+        "type",
+        "quantityDelta",
+        "previousQuantity",
+        "newQuantity",
+        "reason",
+        "movementDate",
+        "createdAt"
+      ]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Receta de repostería calibrada por libra (basePounds) para descuento automático de ingredientes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre de la receta tradicional",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "flavor": {
+          "type": "string",
+          "description": "Sabor principal",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "description": "Tipo de preparación (Bizcochos, Cupcakes, Galletas, Postres fríos, Rellenos)",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "basePounds": {
+          "type": "number",
+          "description": "Cantidad base en libras a la que están expresados los ingredientes (ej. 1)"
+        },
+        "yieldNote": {
+          "type": "string",
+          "description": "Referencia de molde o porciones por libra",
+          "maxLength": 120
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Notas de preparación y horneado",
+          "maxLength": 800
+        },
+        "ingredients": {
+          "type": "array",
+          "description": "Lista acotada de hasta 30 ingredientes ({ sku, name, quantityPerBase, unit })"
+        },
+        "priceTiers": {
+          "type": "array",
+          "description": "Lista acotada de precios y costos establecidos desde 1/4 lb ({ pounds, cost, price })"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización (server timestamp)"
+        }
+      },
+      "required": ["ownerId", "name", "flavor", "category", "basePounds", "ingredients", "createdAt", "updatedAt"]
+    },
+    "ProductionBatch": {
+      "title": "ProductionBatch",
+      "description": "Historial inmutable de tandas horneadas / producidas por libras, gastos y facturación.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeId": {
+          "type": "string",
+          "description": "ID de la receta utilizada",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeName": {
+          "type": "string",
+          "description": "Instantánea del nombre de la receta",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "flavor": {
+          "type": "string",
+          "description": "Sabor elaborado en esta tanda",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "pounds": {
+          "type": "number",
+          "description": "Libras totales producidas (> 0, desde 0.25 lb)"
+        },
+        "ingredientCount": {
+          "type": "number",
+          "description": "Cantidad de ingredientes descontados"
+        },
+        "costPerLb": {
+          "type": "number",
+          "description": "Gasto registrado por libra (>= 0)"
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "Gasto total de producción de la tanda (>= 0)"
+        },
+        "profit": {
+          "type": "number",
+          "description": "Ganancia establecida por el usuario para la tanda (>= 0)"
+        },
+        "salePrice": {
+          "type": "number",
+          "description": "Precio de venta / facturación de la tanda (>= 0)"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Estado contable de la factura",
+          "enum": ["pagado", "pendiente", "no_facturado"]
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "Número correlativo de factura o comprobante",
+          "maxLength": 40
+        },
+        "customerOrOrder": {
+          "type": "string",
+          "description": "Cliente, pedido o vitrina",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas de sabor, relleno o decoración",
+          "maxLength": 400
+        },
+        "productionDate": {
+          "type": "string",
+          "description": "Fecha de elaboración (YYYY-MM-DD)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del servidor"
+        }
+      },
+      "required": [
+        "ownerId",
+        "recipeId",
+        "recipeName",
+        "flavor",
+        "pounds",
+        "ingredientCount",
+        "costPerLb",
+        "totalCost",
+        "productionDate",
+        "createdAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Asiento de contabilidad básica (ingresos, gastos por libras y operativos).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Naturaleza contable del movimiento",
+          "enum": ["ingreso", "gasto"]
+        },
+        "date": {
+          "type": "string",
+          "description": "Fecha de registro (YYYY-MM-DD)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Rubro o categoría contable",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "description": "Concepto del ingreso o gasto",
+          "maxLength": 160,
+          "minLength": 1
+        },
+        "amount": {
+          "type": "number",
+          "description": "Monto positivo de la operación"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Medio de pago utilizado",
+          "enum": ["efectivo", "transferencia", "tarjeta", "credito", "otro"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Estado de liquidación",
+          "enum": ["pagado", "pendiente"]
+        },
+        "reference": {
+          "type": "string",
+          "description": "Referencia de factura, pedido o SKU",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas adicionales del asiento",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización (server timestamp)"
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "date",
+        "category",
+        "description",
+        "amount",
+        "paymentMethod",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "Cotización de pedido basada en costos de producción por libra, extras y ganancia.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quoteNumber": {
+          "type": "string",
+          "description": "Número correlativo de cotización",
+          "maxLength": 40
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Nombre del cliente",
+          "maxLength": 100,
+          "minLength": 1
+        },
+        "eventDate": {
+          "type": "string",
+          "description": "Fecha de entrega o evento (YYYY-MM-DD)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "validUntil": {
+          "type": "string",
+          "description": "Fecha de vigencia de la cotización (YYYY-MM-DD)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "recipeId": {
+          "type": "string",
+          "description": "ID opcional de la receta vinculada",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeName": {
+          "type": "string",
+          "description": "Nombre del producto o receta cotizada",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "flavor": {
+          "type": "string",
+          "description": "Sabor seleccionado",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "pounds": {
+          "type": "number",
+          "description": "Peso cotizado en libras (> 0, desde 0.25 lb)"
+        },
+        "productionCost": {
+          "type": "number",
+          "description": "Costo de producción estimado (>= 0)"
+        },
+        "extrasCost": {
+          "type": "number",
+          "description": "Costo de decoración, rellenos o empaques adicionales (>= 0)"
+        },
+        "deliveryCost": {
+          "type": "number",
+          "description": "Cargo de envío o domicilio (>= 0)"
+        },
+        "profit": {
+          "type": "number",
+          "description": "Ganancia establecida (>= 0)"
+        },
+        "totalPrice": {
+          "type": "number",
+          "description": "Precio total cotizado al cliente (>= 0)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Estado de la cotización",
+          "enum": ["borrador", "enviada", "aprobada", "rechazada", "convertida"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Detalles de diseño, alergias o condiciones",
+          "maxLength": 400
+        },
+        "quoteLines": {
+          "type": "array",
+          "description": "Desglose editable de ingredientes en formato hoja de costos ({ code, name, unit, packageSize, quantity, packagePrice, unitCost, lineTotal })"
+        },
+        "indirectCostRate": {
+          "type": "number",
+          "description": "Porcentaje de costos indirectos (gas, luz, agua, desgaste, limpia) >= 0 y <= 200"
+        },
+        "indirectCost": {
+          "type": "number",
+          "description": "Monto calculado de costos indirectos (>= 0)"
+        },
+        "marginRate": {
+          "type": "number",
+          "description": "Porcentaje de ganancia sobre el costo total de producción (>= 0 y <= 1000)"
+        },
+        "yieldUnits": {
+          "type": "number",
+          "description": "Cantidad de unidades que rinde la receta para calcular Costo x UND (>= 0 y <= 100000)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de actualización"
+        }
+      },
+      "required": [
+        "ownerId",
+        "quoteNumber",
+        "customerName",
+        "validUntil",
+        "recipeName",
+        "flavor",
+        "pounds",
+        "productionCost",
+        "extrasCost",
+        "deliveryCost",
+        "profit",
+        "totalPrice",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Supermarket": {
+      "title": "Supermarket",
+      "description": "Supermercado o proveedor guardado por el usuario para comparar y registrar precios.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre del supermercado o proveedor",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de actualización (server timestamp)"
+        }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "IngredientPrice": {
+      "title": "IngredientPrice",
+      "description": "Precio guardado de un ingrediente por supermercado/proveedor y unidad de compra.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "description": "Código SKU del ingrediente o producto",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Nombre del ingrediente o producto",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "supermarketName": {
+          "type": "string",
+          "description": "Nombre del supermercado o proveedor donde se registró el precio",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "purchaseUnitLabel": {
+          "type": "string",
+          "description": "Presentación o unidad de compra (lb, L, unidad, lata, etc.)",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "conversionFactor": {
+          "type": "number",
+          "description": "Cantidad equivalente en la unidad de despensa (> 0)"
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Precio por unidad de compra (>= 0)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de actualización (server timestamp)"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sku",
+        "itemName",
+        "supermarketName",
+        "purchaseUnitLabel",
+        "conversionFactor",
+        "unitPrice",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/businessProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Configuración privada de la repostería por usuario propietario."
+    },
+    "/inventoryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Catálogo de ingredientes, insumos y empaques de la repostería."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Historial inmutable de entradas, salidas por producción y ajustes."
+    },
+    "/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "Recetas tradicionales calibradas por libra con ingredientes vinculados al inventario."
+    },
+    "/productions/{productionId}": {
+      "schema": { "$ref": "#/entities/ProductionBatch" },
+      "description": "Tandas elaboradas por libras con registro de sabor y gasto por libra."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Libro diario de ingresos, gastos por libras y gastos operativos."
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quote" },
+      "description": "Cotizaciones guardadas basadas en costos de producción y ganancia."
+    },
+    "/supermarkets/{supermarketId}": {
+      "schema": { "$ref": "#/entities/Supermarket" },
+      "description": "Supermercados o proveedores agregados por el usuario."
+    },
+    "/ingredientPrices/{priceId}": {
+      "schema": { "$ref": "#/entities/IngredientPrice" },
+      "description": "Precios reales de ingredientes registrados por supermercado/proveedor."
+    }
+  }
+}
